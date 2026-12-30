@@ -74,7 +74,10 @@ void main() {
       store = SecureSessionStore(storage: storage);
     });
 
-    RemoteAuthRepository repositoryWith(_RecordingAdapter adapter) {
+    RemoteAuthRepository repositoryWith(
+      _RecordingAdapter adapter, {
+      Future<Map<String, String>> Function()? deviceFields,
+    }) {
       final dio = Dio(BaseOptions(baseUrl: 'https://example.test/api/v1/app'))
         ..httpClientAdapter = adapter;
       return RemoteAuthRepository(
@@ -85,8 +88,43 @@ void main() {
           onUnauthorized: store.clear,
         ),
         store,
+        deviceFields: deviceFields,
       );
     }
+
+    const device = {
+      'type': 'android',
+      'brand': 'samsung',
+      'model': 'SM-S918B',
+      'os': 'Android',
+      'osVersion': '14',
+    };
+
+    test('both login calls send the device fields alongside the credentials', () async {
+      final adapter = _RecordingAdapter((_) => (200, _sessionJson));
+      final repository = repositoryWith(adapter, deviceFields: () async => device);
+
+      await repository.loginWithPassword(phone: '99112233', password: 'Shine2026');
+      await repository.verifyOtp(phone: '99112233', code: '123456');
+
+      expect(adapter.requests[0].path, '/auth/login-password');
+      expect(adapter.requests[0].data, {...device, 'phone': '99112233', 'password': 'Shine2026'});
+      expect(adapter.requests[1].path, '/auth/verify-otp');
+      expect(adapter.requests[1].data, {...device, 'phone': '99112233', 'code': '123456'});
+    });
+
+    test('device fields never override the credentials or block the login', () async {
+      final adapter = _RecordingAdapter((_) => (200, _sessionJson));
+      final overriding = repositoryWith(adapter, deviceFields: () async => {'phone': '00000000', 'type': 'ios'});
+      await overriding.loginWithPassword(phone: '99112233', password: 'Shine2026');
+      expect(adapter.requests.single.data, {'type': 'ios', 'phone': '99112233', 'password': 'Shine2026'});
+
+      final failing = _RecordingAdapter((_) => (200, _sessionJson));
+      final repository = repositoryWith(failing, deviceFields: () async => throw Exception('no plugin'));
+      final result = await repository.loginWithPassword(phone: '99112233', password: 'Shine2026');
+      expect(failing.requests.single.data, {'phone': '99112233', 'password': 'Shine2026'});
+      expect(result.account.id, 'acc-1');
+    });
 
     test('loginWithPassword posts the credentials and saves the session', () async {
       final adapter = _RecordingAdapter((_) => (200, _sessionJson));

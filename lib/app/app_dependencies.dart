@@ -1,6 +1,7 @@
 import 'package:carservice_customer/core/analytics/analytics_service.dart';
 import 'package:carservice_customer/core/config/app_environment.dart';
 import 'package:carservice_customer/core/connectivity/connectivity_service.dart';
+import 'package:carservice_customer/core/device/login_device_info.dart';
 import 'package:carservice_customer/core/network/api_client.dart';
 import 'package:carservice_customer/core/notifications/remote_push_service.dart';
 import 'package:carservice_customer/data/cache/cache_store.dart';
@@ -143,7 +144,12 @@ class AppDependencies {
         RemoteOrganizationRepository(public),
         cacheStore,
       ),
-      authRepository: RemoteAuthRepository(authed, sessionStore),
+      // Нэвтрэх бүрд утасны төрөл/марк/model/OS-ийг илгээнэ (нэвтрэлтийн түүх).
+      authRepository: RemoteAuthRepository(
+        authed,
+        sessionStore,
+        deviceFields: LoginDeviceInfo().fields,
+      ),
       appointmentRepository: RemoteAppointmentRepository(authed),
       vehicleRepository: RemoteVehicleRepository(authed),
       // History has a real /api/v1/app/orders endpoint (web commit 79f0e9e).

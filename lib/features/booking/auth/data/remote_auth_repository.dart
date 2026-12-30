@@ -1,3 +1,4 @@
+import 'package:carservice_customer/core/device/login_device_info.dart';
 import 'package:carservice_customer/core/errors/app_failure.dart';
 import 'package:carservice_customer/core/network/api_client.dart';
 import 'package:carservice_customer/features/booking/auth/data/secure_session_store.dart';
@@ -10,10 +11,30 @@ import 'package:carservice_customer/features/booking/auth/domain/auth_repository
 /// болгон secure storage-д хадгална. Customer API нь refresh endpoint-гүй тул
 /// дараагийн app launch дээр token-ийг дахин ашиглах нь зориудын хэрэгжилт.
 class RemoteAuthRepository implements AuthRepository {
-  RemoteAuthRepository(this._client, this._sessionStore);
+  RemoteAuthRepository(
+    this._client,
+    this._sessionStore, {
+    this.deviceFields,
+  });
 
   final ApiClient _client;
   final SecureSessionStore _sessionStore;
+
+  /// Нэвтрэх хүсэлтэд нэмэх төхөөрөмжийн талбарууд (`type`, `brand`, `model`,
+  /// `os`, `osVersion`) — сервер нэвтрэлтийн түүхэнд хадгална. Заавал биш.
+  final LoginDeviceFields? deviceFields;
+
+  /// Төхөөрөмжийн мэдээлэл нэвтрэлтийг хэзээ ч хаах ёсгүй: уншиж чадаагүй бол
+  /// талбаргүйгээр илгээнэ (сервер тэдгээрийг заавал шаарддаггүй).
+  Future<Map<String, String>> _loginDeviceFields() async {
+    final read = deviceFields;
+    if (read == null) return const {};
+    try {
+      return await read();
+    } catch (_) {
+      return const {};
+    }
+  }
 
   @override
   Stream<void> get onSessionInvalidated => _sessionStore.onCleared;
@@ -37,6 +58,8 @@ class RemoteAuthRepository implements AuthRepository {
     String? name,
   }) async {
     final json = await _client.postJson('/auth/verify-otp', {
+      // Эхэнд нь: доорх нэвтрэх талбарууд ижил түлхүүртэй бол тэд давамгайлна.
+      ...await _loginDeviceFields(),
       'phone': phone,
       'code': code,
       if (name != null && name.trim().isNotEmpty) 'name': name.trim(),
@@ -50,6 +73,7 @@ class RemoteAuthRepository implements AuthRepository {
     required String password,
   }) async {
     final json = await _client.postJson('/auth/login-password', {
+      ...await _loginDeviceFields(),
       'phone': phone,
       'password': password,
     });
